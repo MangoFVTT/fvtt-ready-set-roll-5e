@@ -22,6 +22,8 @@ export const MESSAGE_TYPE = {
  * Utility class to handle binding chat cards for use by the module.
  */
 export class ChatUtility {
+    static _processingMessages = new Set();
+
     /**
      * Process a given chat message, adding module content and events to it.
      * Does nothing if the message is not the correct type.
@@ -54,6 +56,12 @@ export class ChatUtility {
 
             if (type == ROLL_TYPE.ACTIVITY && message.isAuthor)
             {
+                if (ChatUtility._processingMessages.has(message.id)) {
+                    return;
+                }
+                ChatUtility._processingMessages.add(message.id);
+                setTimeout(() => ChatUtility._processingMessages.delete(message.id), 5000);
+
                 if (CoreUtility.hasModule(MODULE_MIDI)) {
                     const activityType = ChatUtility.getActivityType(message);
                     if (activityType == ROLL_TYPE.ATTACK || (activityType == ROLL_TYPE.ABILITY_SAVE && message.flags[MODULE_SHORT].renderDamage)) {
