@@ -15,6 +15,8 @@ export const MESSAGE_TYPE = {
 }
 
 export class ChatUtility {
+    static _processingMessages = new Set();
+
     static getMessageRolls(message) {
         const flagRolls = message.flags?.[MODULE_SHORT]?.rolls;
         if (flagRolls && Array.isArray(flagRolls)) {
@@ -44,8 +46,10 @@ export class ChatUtility {
             await $(html).addClass("rsr-hide");
 
             if (type == ROLL_TYPE.ACTIVITY && message.isAuthor) {
-                if (message._rsrIsProcessing) return;
-                message._rsrIsProcessing = true;
+                if (ChatUtility._processingMessages.has(message.id)) return;
+                ChatUtility._processingMessages.add(message.id);
+                const lockTimeout = setTimeout(() => ChatUtility._processingMessages.delete(message.id), 5000);
+                lockTimeout?.unref?.();
 
                 if (CoreUtility.hasModule(MODULE_MIDI)) {
                     const activityType = ChatUtility.getActivityType(message);

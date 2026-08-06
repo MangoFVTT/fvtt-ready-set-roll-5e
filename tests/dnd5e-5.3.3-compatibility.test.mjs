@@ -111,6 +111,7 @@ beforeEach(() => {
         [SETTING_NAMES.OVERLAY_BUTTONS_ENABLED]: false
     });
     globalThis.$ = () => new EmptyCollection();
+    ChatUtility._processingMessages.clear();
 });
 
 test("processActivity keeps dnd5e dialogs only for workflows that require input", () => {
@@ -258,6 +259,38 @@ test("only creation-time usage messages enter the quick-roll pipeline", async ()
         assert.equal(historical.flags[MODULE_SHORT], undefined);
     } finally {
         ActivityUtility._getActivityFromMessage = originalResolver;
+    }
+});
+
+test("duplicate activity render hooks only run activity actions once", async () => {
+    const originalRunActivityActions = ActivityUtility.runActivityActions;
+    let calls = 0;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+
+    try {
+        ActivityUtility.runActivityActions = async () => {
+            calls++;
+            await gate;
+        };
+
+        const message = {
+            id: "usage-message-1",
+            type: "usage",
+            isAuthor: true,
+            flags: { [MODULE_SHORT]: { quickRoll: true, processed: false } }
+        };
+
+        const firstRender = ChatUtility.processChatMessage(message, {});
+        await ChatUtility.processChatMessage({ ...message }, {});
+
+        assert.equal(calls, 1);
+        release();
+        await firstRender;
+    } finally {
+        release?.();
+        ActivityUtility.runActivityActions = originalRunActivityActions;
+        ChatUtility._processingMessages.clear();
     }
 });
 
