@@ -1,17 +1,25 @@
 # Ready Set Roll for 5e - FoundryVTT Module
-![Latest Version](https://img.shields.io/badge/dynamic/json.svg?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbedhev-spec%2Ffvtt-ready-set-roll-5e%2Fmaster%2Fmodule.json&label=Latest%20Release&prefix=v&query=$.version&colorB=blue&style=for-the-badge)
-![Foundry Versions](https://img.shields.io/endpoint?url=https%3A%2F%2Ffoundryshields.com%2Fversion%3Fstyle%3Dfor-the-badge%26url%3Dhttps%3A%2F%2Fraw.githubusercontent.com%2Fbedhev-spec%2Ffvtt-ready-set-roll-5e%2Fmaster%2Fmodule.json&color=ff601e&label=Compatible%20Foundry%20Versions)
+![Latest Version](https://img.shields.io/badge/dynamic/json.svg?url=https%3A%2F%2Fraw.githubusercontent.com%2FMangoFVTT%2Ffvtt-ready-set-roll-5e%2Fmaster%2Fmodule.json&label=Latest%20Release&prefix=v&query=$.version&colorB=blue&style=for-the-badge)
+![Foundry Versions](https://img.shields.io/endpoint?url=https%3A%2F%2Ffoundryshields.com%2Fversion%3Fstyle%3Dfor-the-badge%26url%3Dhttps%3A%2F%2Fraw.githubusercontent.com%2FMangoFVTT%2Ffvtt-ready-set-roll-5e%2Fmaster%2Fmodule.json&color=ff601e&label=Compatible%20Foundry%20Versions)
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/MangoFVTT/fvtt-ready-set-roll-5e/total?style=for-the-badge&label=Module%20Downloads)
 
 **Ready Set Roll** is a Foundry VTT module that accelerates the built in rolling system of the [Foundry DnD5e system](https://github.com/foundryvtt/dnd5e). It allows for quick rolls with advantage, disadadvantage, and other modifiers for skills, items, ability checks, and saving throws. This module is a complete rewrite and modernisation of [RedReign](https://github.com/RedReign)'s [Better Rolls for 5e](https://github.com/RedReign/FoundryVTT-BetterRolls5e) module, which is no longer supported, and no longer functional as of more recent versions of FoundryVTT. 
-
-This maintenance fork keeps release 3.5.x working on **Foundry VTT v13** with **dnd5e 5.3.0–5.3.x**. Its compatibility changes are backported from [upstream PR #619](https://github.com/MangoFVTT/fvtt-ready-set-roll-5e/pull/619), without the Foundry v14-only manifest changes or unrelated feature additions.
 
 If you are feeling generous, and would like to support my work, you can do so through this [Paypal](https://www.paypal.com/paypalme/MangoFVTT) link, or through the sponsorship options in the sidebar. Thank you!
 
 ## Installation
 
+### Method 1
 1. Start up Foundry and click "Install Module" in the "Add-on Modules" tab.
-2. Paste this URL into the "Manifest URL" field: `https://github.com/bedhev-spec/fvtt-ready-set-roll-5e/releases/latest/download/module.json`
+2. Search for "Ready Set Roll" in the pop up window.
+3. Click "Install" and the module should download and appear in your modules list.
+4. Enjoy!
+
+### Method 2
+1. Start up Foundry and click "Install Module" in the "Add-on Modules" tab.
+2. Paste one of the following into the "Manifest URL" field:
+    - *Latest Release:* `https://raw.githubusercontent.com/MangoFVTT/fvtt-ready-set-roll-5e/master/module.json`
+    - *Previous Releases:* A link to the `module.json` file from any of the [previous releases](https://github.com/MangoFVTT/fvtt-ready-set-roll-5e/releases).
 3. Click "Install" and the module should download and appear in your modules list.
 4. Enjoy!
 
