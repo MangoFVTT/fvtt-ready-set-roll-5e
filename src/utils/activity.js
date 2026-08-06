@@ -150,6 +150,12 @@ export class ActivityUtility {
 
             if (attackRolls.length > 0) {
                 currentRolls = _injectRollsToArray(currentRolls, attackRolls, CONFIG.Dice.D20Roll);
+                const ammunition = attackRolls[0]?.options?.ammunition;
+                if (ammunition) {
+                    message.flags[MODULE_SHORT].ammunition = ammunition;
+                } else {
+                    delete message.flags[MODULE_SHORT].ammunition;
+                }
                 // dual flag means a multi-roll was enforced by ALWAYS_ROLL_MULTIROLL;
                 // in that case isCritical is determined later during rendering.
                 message.flags[MODULE_SHORT].isCritical = message.flags[MODULE_SHORT].dual
@@ -229,21 +235,28 @@ export class ActivityUtility {
         const activity = ActivityUtility._getActivityFromMessage(message);
         if (!activity || typeof activity.rollAttack !== "function") return null;
 
-        const ammunitionId = ActivityUtility._getAmmunitionIdFromMessage(message);
-        const ammunition = ActivityUtility._getLiveAmmunitionFromMessage(message);
+        const actor = ActivityUtility._getActorFromMessage(message) ?? activity.actor;
+        const ammunition = ActivityUtility._resolveQuickRollAmmunition(activity, message, actor);
+        const ammunitionItem = ammunition ? actor?.items?.get(ammunition) : undefined;
+        const ammunitionData = ammunitionItem?.toObject?.();
         const config = {
             advantage:    message.flags[MODULE_SHORT].advantage    ?? false,
             disadvantage: message.flags[MODULE_SHORT].disadvantage ?? false
         };
-        if (ammunition) config.ammunition = ammunition.id ?? ammunition._id ?? ammunitionId;
-        else if (ActivityUtility._hasAmmunitionFlag(message)) config.ammunition = "";
+        if (ammunition !== undefined) config.ammunition = ammunition;
 
         const dialogConfig  = { configure: false };
         const messageConfig = { create: false, data: { flags: {} }, flags: {} };
         messageConfig.data.flags[MODULE_SHORT] = { quickRoll: true };
         messageConfig.flags[MODULE_SHORT]      = { quickRoll: true };
 
-        return activity.rollAttack(config, dialogConfig, messageConfig);
+        return Promise.resolve(activity.rollAttack(config, dialogConfig, messageConfig))
+            .then(rolls => {
+                if (ammunitionData && !actor?.items?.get(ammunition)) {
+                    message.flags[MODULE_SHORT].ammunitionData = ammunitionData;
+                }
+                return rolls;
+            });
     }
 
     /**
@@ -348,6 +361,28 @@ export class ActivityUtility {
 
     static _getAmmunitionIdFromMessage(message) {
         return message.flags?.[MODULE_SHORT]?.ammunition;
+    }
+
+    static _resolveQuickRollAmmunition(activity, message, actor) {
+        const captured = ActivityUtility._getAmmunitionIdFromMessage(message);
+        if (captured) return actor?.items?.get(captured) ? captured : "";
+        if (ActivityUtility._hasAmmunitionFlag(message)) return "";
+
+        const options = activity.item?.system?.ammunitionOptions ?? [];
+        if (!options.length) return undefined;
+
+        const usable = options.filter(option => {
+            if (!option?.value || option.disabled === true) return false;
+            const item = option.item ?? actor?.items?.get(option.value);
+            return (item?.system?.quantity ?? 1) > 0;
+        });
+        const equipped = usable.find(option => (option.item ?? actor?.items?.get(option.value))?.system?.equipped === true);
+        if (equipped) return equipped.value;
+
+        const remembered = activity.item?.getFlag?.("dnd5e", `last.${activity.id}.ammunition`);
+        if (usable.some(option => option.value === remembered)) return remembered;
+
+        return usable[0]?.value ?? "";
     }
 
     static _getLiveAmmunitionFromMessage(message) {

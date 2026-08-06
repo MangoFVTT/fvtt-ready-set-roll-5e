@@ -377,6 +377,105 @@ test("damage preflight keeps attacks whose damage comes from ammunition", () => 
     }
 });
 
+test("quick attack prefers equipped usable ammunition over dnd5e option order", async () => {
+    const originalActivityResolver = ActivityUtility._getActivityFromMessage;
+    const originalActorResolver = ActivityUtility._getActorFromMessage;
+    const fire = { id: "fire-arrow", system: { quantity: 5, equipped: false } };
+    const plusTwo = { id: "plus-two-arrow", system: { quantity: 5, equipped: true } };
+    const actor = { items: new Map([[fire.id, fire], [plusTwo.id, plusTwo]]) };
+    let attackConfig;
+    let damageConfig;
+
+    const activity = {
+        id: "attack-1",
+        type: "attack",
+        actor,
+        item: {
+            flags: { dnd5e: {} },
+            getFlag: () => undefined,
+            system: {
+                ammunitionOptions: [
+                    { value: fire.id, item: fire, disabled: false },
+                    { value: plusTwo.id, item: plusTwo, disabled: false }
+                ]
+            }
+        },
+        rollAttack: config => {
+            attackConfig = config;
+            const roll = new D20Roll();
+            roll.options.ammunition = config.ammunition;
+            return [roll];
+        },
+        getDamageConfig: config => {
+            damageConfig = config;
+            return { rolls: config.ammunition ? [{}] : [] };
+        },
+        rollDamage: () => []
+    };
+
+    try {
+        ActivityUtility._getActivityFromMessage = () => activity;
+        ActivityUtility._getActorFromMessage = () => actor;
+        const message = {
+            flags: { [MODULE_SHORT]: { renderAttack: true, renderDamage: true, rolls: [] } },
+            system: { scaling: 0 }
+        };
+
+        await ActivityUtility.runActivityActions(message);
+
+        assert.equal(attackConfig.ammunition, plusTwo.id);
+        assert.equal(message.flags[MODULE_SHORT].ammunition, plusTwo.id);
+        assert.equal(damageConfig.ammunition, plusTwo);
+    } finally {
+        ActivityUtility._getActivityFromMessage = originalActivityResolver;
+        ActivityUtility._getActorFromMessage = originalActorResolver;
+    }
+});
+
+test("quick attack uses no ammunition when all matching ammunition is exhausted", async () => {
+    const originalActivityResolver = ActivityUtility._getActivityFromMessage;
+    const originalActorResolver = ActivityUtility._getActorFromMessage;
+    let attackConfig;
+
+    const activity = {
+        id: "attack-1",
+        type: "attack",
+        item: {
+            flags: { dnd5e: {} },
+            getFlag: () => undefined,
+            system: {
+                ammunitionOptions: [
+                    { value: "fire-arrow", item: { system: { quantity: 0 } }, disabled: true },
+                    { value: "plus-two-arrow", item: { system: { quantity: 0 } }, disabled: true }
+                ]
+            }
+        },
+        rollAttack: config => {
+            attackConfig = config;
+            const roll = new D20Roll();
+            roll.options.ammunition = config.ammunition;
+            return [roll];
+        }
+    };
+
+    try {
+        ActivityUtility._getActivityFromMessage = () => activity;
+        ActivityUtility._getActorFromMessage = () => ({ items: new Map() });
+        const message = {
+            flags: { [MODULE_SHORT]: { ammunition: undefined, renderAttack: true, rolls: [] } }
+        };
+        delete message.flags[MODULE_SHORT].ammunition;
+
+        await ActivityUtility.runActivityActions(message);
+
+        assert.equal(attackConfig.ammunition, "");
+        assert.equal(message.flags[MODULE_SHORT].ammunition, undefined);
+    } finally {
+        ActivityUtility._getActivityFromMessage = originalActivityResolver;
+        ActivityUtility._getActorFromMessage = originalActorResolver;
+    }
+});
+
 test("missing ammunition ids are not passed back into dnd5e roll calls", () => {
     const originalActivityResolver = ActivityUtility._getActivityFromMessage;
     const originalActorResolver = ActivityUtility._getActorFromMessage;
