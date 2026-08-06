@@ -229,11 +229,12 @@ export class ActivityUtility {
         const activity = ActivityUtility._getActivityFromMessage(message);
         if (!activity || typeof activity.rollAttack !== "function") return null;
 
+        const ammunition = ActivityUtility._getAmmunitionFromMessage(message);
         const config = {
             advantage:    message.flags[MODULE_SHORT].advantage    ?? false,
-            disadvantage: message.flags[MODULE_SHORT].disadvantage ?? false,
-            ammunition:   message.flags[MODULE_SHORT].ammunition
+            disadvantage: message.flags[MODULE_SHORT].disadvantage ?? false
         };
+        if (ammunition) config.ammunition = ammunition.id ?? ammunition._id ?? message.flags[MODULE_SHORT].ammunition;
 
         const dialogConfig  = { configure: false };
         const messageConfig = { create: false, data: { flags: {} }, flags: {} };
@@ -284,7 +285,7 @@ export class ActivityUtility {
         const config = {
             isCritical: message.flags[MODULE_SHORT].isCritical ?? false,
             // Pass the live Item document so rollDamage can read ammo properties.
-            ammunition: actor.items?.get(message.flags[MODULE_SHORT].ammunition),
+            ammunition: ActivityUtility._getAmmunitionFromMessage(message),
             scaling,
             midiOptions: CoreUtility.hasModule(MODULE_MIDI)
                 ? { isCritical: message.flags[MODULE_SHORT].isCritical ?? false }
@@ -329,6 +330,13 @@ export class ActivityUtility {
         messageConfig.flags[MODULE_SHORT]      = { quickRoll: true };
 
         return activity.rollFormula(config, dialogConfig, messageConfig);
+    }
+
+    static _getAmmunitionFromMessage(message) {
+        const ammunitionId = message.flags?.[MODULE_SHORT]?.ammunition;
+        if (!ammunitionId) return null;
+
+        return ActivityUtility._getActorFromMessage(message)?.items?.get(ammunitionId) ?? null;
     }
 }
 

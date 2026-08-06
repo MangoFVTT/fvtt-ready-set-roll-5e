@@ -147,16 +147,15 @@ export class HooksUtility {
             const ammo = items.find(item => item["system.quantity"] !== undefined || item["system.uses.spent"] !== undefined);
             if (!ammo) return;
 
-            moduleFlags.ammunition = ammo._id;
-
             // Only weapon ammunition is also decremented by rollAttack. Material/resource
             // targets must retain the full decrement prepared by the consumption phase.
-            if (ammo["system.quantity"] !== undefined) {
-                const isWeaponAmmo = activity.item?.system?.ammunitionOptions?.some(
-                    option => option.value === ammo._id
-                );
-                if (isWeaponAmmo) ammo["system.quantity"]++;
-            }
+            const isWeaponAmmo = activity.item?.system?.ammunitionOptions?.some(
+                option => option.value === ammo._id
+            );
+            if (!isWeaponAmmo) return;
+
+            moduleFlags.ammunition = ammo._id;
+            if (ammo["system.quantity"] !== undefined) ammo["system.quantity"]++;
         });
     }
 

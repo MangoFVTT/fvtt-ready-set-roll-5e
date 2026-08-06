@@ -227,6 +227,7 @@ test("activity consumption persists ammunition in message data and restores only
     const materialConfig = { data: { flags: { [MODULE_SHORT]: { quickRoll: true } } } };
     consume(weaponActivity, {}, materialConfig, { item: [material] });
     assert.equal(material["system.quantity"], 9);
+    assert.equal(materialConfig.data.flags[MODULE_SHORT].ammunition, undefined);
 
     const lateConsume = { _id: "arrow", "system.quantity": 9 };
     consume(weaponActivity, {}, { data: { flags: {} } }, { item: [lateConsume] });
@@ -355,6 +356,44 @@ test("damage preflight keeps attacks whose damage comes from ammunition", () => 
 
         assert.equal(receivedConfig.ammunition, ammunition);
         assert.equal(result, expected);
+    } finally {
+        ActivityUtility._getActivityFromMessage = originalActivityResolver;
+        ActivityUtility._getActorFromMessage = originalActorResolver;
+    }
+});
+
+test("missing ammunition ids are not passed back into dnd5e roll calls", () => {
+    const originalActivityResolver = ActivityUtility._getActivityFromMessage;
+    const originalActorResolver = ActivityUtility._getActorFromMessage;
+    let attackConfig;
+    let damageConfig;
+
+    const activity = {
+        item: { flags: { dnd5e: {} } },
+        rollAttack: config => {
+            attackConfig = config;
+            return [];
+        },
+        getDamageConfig: config => {
+            damageConfig = config;
+            return { rolls: [] };
+        },
+        rollDamage: () => []
+    };
+
+    try {
+        ActivityUtility._getActivityFromMessage = () => activity;
+        ActivityUtility._getActorFromMessage = () => ({ items: new Map() });
+        const message = {
+            flags: { [MODULE_SHORT]: { ammunition: "missing-item", isCritical: false } },
+            system: { scaling: 0 }
+        };
+
+        ActivityUtility.getAttackFromMessage(message);
+        ActivityUtility.getDamageFromMessage(message);
+
+        assert.equal(attackConfig.ammunition, undefined);
+        assert.equal(damageConfig.ammunition, null);
     } finally {
         ActivityUtility._getActivityFromMessage = originalActivityResolver;
         ActivityUtility._getActorFromMessage = originalActorResolver;
