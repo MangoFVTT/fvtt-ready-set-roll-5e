@@ -51,20 +51,17 @@ export class RollUtility {
     static processRoll(config, dialog, message) {
         if (message.data.flags[MODULE_SHORT]?.processed) return;
 
-        const keys = {
-            normal: CoreUtility.areKeysPressed(config.event, "skipDialogNormal"),
-            advantage: CoreUtility.areKeysPressed(config.event, "skipDialogAdvantage"),
-            disadvantage: CoreUtility.areKeysPressed(config.event, "skipDialogDisadvantage")
-        };
+        const keys = _readSkipDialogKeys(config.event);
+        const vanillaWorkflow = SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED);
 
-        dialog.configure ??= keys.normal || (config.vanilla ?? false);
+        dialog.configure = vanillaWorkflow || keys.normal || (config.vanilla ?? false);
 
         if (config.isConcentration) {
             config.flavor = `${CoreUtility.localize("DND5E.ToolPromptTitle", { tool: CoreUtility.localize("DND5E.Concentration") })}`;
         }
 
         message.data.flags[MODULE_SHORT] = { 
-            quickRoll: SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED) || !(dialog.configure ?? true),
+            quickRoll: vanillaWorkflow || !dialog.configure,
             advantage: keys.advantage,
             disadvantage: keys.disadvantage,
             isConcentration: config.isConcentration,
@@ -72,17 +69,27 @@ export class RollUtility {
         };
     }
 
-    static processActivity(usageConfig, dialogConfig, messageConfig) {
-        const keys = {
-            normal: CoreUtility.areKeysPressed(usageConfig.event, "skipDialogNormal"),
-            advantage: CoreUtility.areKeysPressed(usageConfig.event, "skipDialogAdvantage"),
-            disadvantage: CoreUtility.areKeysPressed(usageConfig.event, "skipDialogDisadvantage")
-        };
+    static processActivity(activity, usageConfig, dialogConfig, messageConfig) {
+        const keys = _readSkipDialogKeys(usageConfig.event);
 
-        const fastForward = !(keys.normal || (usageConfig.vanilla ?? false))
-        dialogConfig.configure = usageConfig.hasOwnProperty('spell')
-            || (usageConfig.scaling !== undefined && usageConfig.scaling !== false)
-            || messageConfig.data?.flags?.dnd5e?.activity?.type === 'order' 
+        const fastForward = !(keys.normal || (usageConfig.vanilla ?? false));
+
+        // Keep dnd5e's usage dialog whenever it is needed to collect information that
+        // cannot be inferred by a quick roll. These signals mirror the mature v14 fork.
+        const isLeveledSpell = activity?.item?.type === "spell"
+            && (activity.item.system?.level ?? 0) > 0;
+        const isOrderActivity = activity?.type === "order";
+        const consumesSpellSlot = !!activity?.consumption?.targets?.some?.(
+            target => target?.type === "spellSlots"
+        );
+        const hasConsumptionScaling = !!activity?.consumption?.scaling?.allowed;
+        const hasUpcastScaling = (usageConfig.scaling ?? 0) > 0;
+
+        dialogConfig.configure = isLeveledSpell
+            || isOrderActivity
+            || consumesSpellSlot
+            || hasConsumptionScaling
+            || hasUpcastScaling
             || !fastForward;
 
         messageConfig.data.flags[MODULE_SHORT] = { 
@@ -91,6 +98,15 @@ export class RollUtility {
             disadvantage: keys.disadvantage,
             processed: !fastForward
         };
+
+        // RSR owns attack/damage/formula follow-ups only on the quick-roll path. For a
+        // slow roll, clear the key event so dnd5e does not reinterpret Shift as a request
+        // to skip the downstream attack or damage dialogs.
+        if (fastForward) {
+            usageConfig.subsequentActions = false;
+        } else {
+            usageConfig.event = null;
+        }
     }
 
     /**
@@ -180,6 +196,14 @@ export class RollUtility {
 
         return _getCritResult(crit, fumble);
     }
+}
+
+function _readSkipDialogKeys(event) {
+    return {
+        normal: CoreUtility.areKeysPressed(event, "skipDialogNormal"),
+        advantage: CoreUtility.areKeysPressed(event, "skipDialogAdvantage"),
+        disadvantage: CoreUtility.areKeysPressed(event, "skipDialogDisadvantage")
+    };
 }
 
 function _getCritResult(crit, fumble)
