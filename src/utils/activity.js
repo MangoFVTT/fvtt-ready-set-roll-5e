@@ -334,9 +334,9 @@ export class ActivityUtility {
 
     static _getAmmunitionFromMessage(message) {
         const ammunitionId = message.flags?.[MODULE_SHORT]?.ammunition;
-        if (!ammunitionId) return null;
+        if (!ammunitionId) return undefined;
 
-        return ActivityUtility._getActorFromMessage(message)?.items?.get(ammunitionId) ?? null;
+        return ActivityUtility._getActorFromMessage(message)?.items?.get(ammunitionId);
     }
 }
 

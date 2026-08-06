@@ -393,7 +393,7 @@ test("missing ammunition ids are not passed back into dnd5e roll calls", () => {
         ActivityUtility.getDamageFromMessage(message);
 
         assert.equal(attackConfig.ammunition, undefined);
-        assert.equal(damageConfig.ammunition, null);
+        assert.equal(damageConfig.ammunition, undefined);
     } finally {
         ActivityUtility._getActivityFromMessage = originalActivityResolver;
         ActivityUtility._getActorFromMessage = originalActorResolver;
