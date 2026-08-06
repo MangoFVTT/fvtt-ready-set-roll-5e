@@ -211,8 +211,10 @@ test("activity consumption persists ammunition in message data and restores only
     HooksUtility.registerRollHooks();
     const consume = hookHandlers.get(HOOKS_DND5E.ACTIVITY_CONSUMPTION);
 
+    const ammunition = { toObject: () => ({ _id: "arrow", name: "Arrow", type: "consumable" }) };
     const weaponActivity = {
         type: "attack",
+        actor: { items: new Map([["arrow", ammunition]]) },
         item: { system: { ammunitionOptions: [{ value: "arrow" }] } }
     };
     const messageConfig = { data: { flags: { [MODULE_SHORT]: { quickRoll: true } } } };
@@ -220,6 +222,11 @@ test("activity consumption persists ammunition in message data and restores only
     consume(weaponActivity, {}, messageConfig, { item: [arrow] });
 
     assert.equal(messageConfig.data.flags[MODULE_SHORT].ammunition, "arrow");
+    assert.deepEqual(messageConfig.data.flags[MODULE_SHORT].ammunitionData, {
+        _id: "arrow",
+        name: "Arrow",
+        type: "consumable"
+    });
     assert.equal(arrow["system.quantity"], 10);
     assert.equal(messageConfig.flags, undefined);
 
@@ -228,6 +235,14 @@ test("activity consumption persists ammunition in message data and restores only
     consume(weaponActivity, {}, materialConfig, { item: [material] });
     assert.equal(material["system.quantity"], 9);
     assert.equal(materialConfig.data.flags[MODULE_SHORT].ammunition, undefined);
+
+    const multiConfig = { data: { flags: { [MODULE_SHORT]: { quickRoll: true } } } };
+    const multiMaterial = { _id: "cannonball", "system.quantity": 8 };
+    const multiArrow = { _id: "arrow", "system.quantity": 9 };
+    consume(weaponActivity, {}, multiConfig, { item: [multiMaterial, multiArrow] });
+    assert.equal(multiMaterial["system.quantity"], 8);
+    assert.equal(multiArrow["system.quantity"], 10);
+    assert.equal(multiConfig.data.flags[MODULE_SHORT].ammunition, "arrow");
 
     const lateConsume = { _id: "arrow", "system.quantity": 9 };
     consume(weaponActivity, {}, { data: { flags: {} } }, { item: [lateConsume] });
@@ -365,8 +380,10 @@ test("damage preflight keeps attacks whose damage comes from ammunition", () => 
 test("missing ammunition ids are not passed back into dnd5e roll calls", () => {
     const originalActivityResolver = ActivityUtility._getActivityFromMessage;
     const originalActorResolver = ActivityUtility._getActorFromMessage;
+    const originalItem = globalThis.Item;
     let attackConfig;
     let damageConfig;
+    let reconstructed;
 
     const activity = {
         item: { flags: { dnd5e: {} } },
@@ -384,19 +401,35 @@ test("missing ammunition ids are not passed back into dnd5e roll calls", () => {
     try {
         ActivityUtility._getActivityFromMessage = () => activity;
         ActivityUtility._getActorFromMessage = () => ({ items: new Map() });
+        globalThis.Item = {
+            implementation: class {
+                constructor(data, options) {
+                    reconstructed = { data, options };
+                    this.system = data.system;
+                }
+            }
+        };
         const message = {
-            flags: { [MODULE_SHORT]: { ammunition: "missing-item", isCritical: false } },
+            flags: {
+                [MODULE_SHORT]: {
+                    ammunition: "missing-item",
+                    ammunitionData: { _id: "missing-item", system: { damage: "snapshot" } },
+                    isCritical: false
+                }
+            },
             system: { scaling: 0 }
         };
 
         ActivityUtility.getAttackFromMessage(message);
         ActivityUtility.getDamageFromMessage(message);
 
-        assert.equal(attackConfig.ammunition, undefined);
-        assert.equal(damageConfig.ammunition, undefined);
+        assert.equal(attackConfig.ammunition, "");
+        assert.equal(damageConfig.ammunition.system.damage, "snapshot");
+        assert.equal(reconstructed.data._id, "missing-item");
     } finally {
         ActivityUtility._getActivityFromMessage = originalActivityResolver;
         ActivityUtility._getActorFromMessage = originalActorResolver;
+        globalThis.Item = originalItem;
     }
 });
 

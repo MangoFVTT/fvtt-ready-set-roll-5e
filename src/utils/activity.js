@@ -229,12 +229,14 @@ export class ActivityUtility {
         const activity = ActivityUtility._getActivityFromMessage(message);
         if (!activity || typeof activity.rollAttack !== "function") return null;
 
-        const ammunition = ActivityUtility._getAmmunitionFromMessage(message);
+        const ammunitionId = ActivityUtility._getAmmunitionIdFromMessage(message);
+        const ammunition = ActivityUtility._getLiveAmmunitionFromMessage(message);
         const config = {
             advantage:    message.flags[MODULE_SHORT].advantage    ?? false,
             disadvantage: message.flags[MODULE_SHORT].disadvantage ?? false
         };
-        if (ammunition) config.ammunition = ammunition.id ?? ammunition._id ?? message.flags[MODULE_SHORT].ammunition;
+        if (ammunition) config.ammunition = ammunition.id ?? ammunition._id ?? ammunitionId;
+        else if (ActivityUtility._hasAmmunitionFlag(message)) config.ammunition = "";
 
         const dialogConfig  = { configure: false };
         const messageConfig = { create: false, data: { flags: {} }, flags: {} };
@@ -333,10 +335,30 @@ export class ActivityUtility {
     }
 
     static _getAmmunitionFromMessage(message) {
-        const ammunitionId = message.flags?.[MODULE_SHORT]?.ammunition;
+        const ammunition = ActivityUtility._getLiveAmmunitionFromMessage(message);
+        if (ammunition) return ammunition;
+
+        const actor = ActivityUtility._getActorFromMessage(message);
+        const storedData = message.flags?.[MODULE_SHORT]?.ammunitionData;
+        if (storedData && actor && globalThis.Item?.implementation) {
+            return new Item.implementation(storedData, { parent: actor });
+        }
+        return undefined;
+    }
+
+    static _getAmmunitionIdFromMessage(message) {
+        return message.flags?.[MODULE_SHORT]?.ammunition;
+    }
+
+    static _getLiveAmmunitionFromMessage(message) {
+        const ammunitionId = ActivityUtility._getAmmunitionIdFromMessage(message);
         if (!ammunitionId) return undefined;
 
         return ActivityUtility._getActorFromMessage(message)?.items?.get(ammunitionId);
+    }
+
+    static _hasAmmunitionFlag(message) {
+        return Object.hasOwn(message.flags?.[MODULE_SHORT] ?? {}, "ammunition");
     }
 }
 
