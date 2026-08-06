@@ -1,0 +1,11 @@
+{
+    "schema_version": 2,
+    "commit": "00a38301a6850c511e988e85cb410e0049837558",
+    "indexed_at": "2026-08-06T16:07:19Z",
+    "project": "fvtt-ready-set-roll-5e-v13-5.3.3",
+    "nodes": 563,
+    "edges": 842,
+    "original_size": 2883584,
+    "compressed_size": 421535,
+    "compression_level": 3
+}

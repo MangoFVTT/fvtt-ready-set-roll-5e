@@ -33,19 +33,6 @@ export class ChatUtility {
 
         const type = ChatUtility.getMessageType(message);
 
-        if (type === ROLL_TYPE.ACTIVITY && message.isAuthor) {
-            message.flags[MODULE_SHORT] = message.flags[MODULE_SHORT] || {};
-            if (message.flags[MODULE_SHORT].quickRoll === undefined) {
-                message.flags[MODULE_SHORT].quickRoll = !SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED);
-                message.flags[MODULE_SHORT].processed = false;
-
-                const activity = ActivityUtility._getActivityFromMessage(message);
-                if (activity) {
-                    ActivityUtility.setRenderFlags(activity, message);
-                }
-            }
-        }
-
         if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED) && (!message.flags[MODULE_SHORT] || !message.flags[MODULE_SHORT].quickRoll)) {
             _processVanillaMessage(message);
             await $(html).addClass("rsr-hide");
@@ -472,6 +459,16 @@ async function _injectContent(message, type, html) {
             if (actions.length === 0) actions = html;
 
             html.find('.dice-roll').remove();
+
+            // dnd5e 5.3.1+ adds its own damage-application tray to usage cards. When
+            // RSR damage buttons are enabled they are the single apply UI, so remove the
+            // native tray (and its wrapper) to avoid two competing damage controls.
+            if (SettingsUtility.getSettingValue(SETTING_NAMES.DAMAGE_BUTTONS_ENABLED)) {
+                html.find('damage-application').each((_, element) => {
+                    const wrapper = $(element).parent('.card-tray.damage-tray');
+                    (wrapper.length ? wrapper : $(element)).remove();
+                });
+            }
 
             if (message.flags[MODULE_SHORT].renderAttack || message.flags[MODULE_SHORT].renderAttack === false) {
                 html.find('[data-action=rollAttack], [data-action=attack]').remove();

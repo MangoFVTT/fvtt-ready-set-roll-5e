@@ -92,15 +92,11 @@ export class ActivityUtility {
     }
 
     /**
-     * Set RSR render flags on the message based on the activity's capabilities.
-     * Called from processChatMessage when flags haven't been written yet (i.e. the
-     * message was not caught by preCreateChatMessage, which can happen when another
-     * module creates a usage message programmatically after the fact).
+     * Derive RSR render flags from an activity at message-creation time. Historical
+     * messages are deliberately never passed here, so loading chat cannot start rolls.
      */
-    static setRenderFlags(activity, message) {
-        if (!message || !activity) return;
-        const flags = message.flags;
-        if (!flags || !flags[MODULE_SHORT] || !flags[MODULE_SHORT].quickRoll) return;
+    static setRenderFlags(activity, flags) {
+        if (!activity || !flags?.quickRoll) return;
 
         const hasAttack  = activity.type === "attack"  || !!activity.attack   || activity.hasOwnProperty(ROLL_TYPE.ATTACK);
         const hasDamage  = activity.type === "damage"  || !!activity.damage   || activity.type === "attack" || activity.type === "save" || activity.hasOwnProperty(ROLL_TYPE.DAMAGE);
@@ -108,36 +104,45 @@ export class ActivityUtility {
         const hasFormula = activity.type === "utility" || !!activity.roll     || activity.hasOwnProperty(ROLL_TYPE.FORMULA);
 
         if (hasAttack) {
-            flags[MODULE_SHORT].renderAttack = true;
+            flags.renderAttack = true;
         }
 
         const manualDamageMode = SettingsUtility.getSettingValue(SETTING_NAMES.MANUAL_DAMAGE_MODE);
 
         if (hasDamage) {
-            flags[MODULE_SHORT].manualDamage = (manualDamageMode === 2 || (manualDamageMode === 1 && hasAttack));
-            flags[MODULE_SHORT].renderDamage = !flags[MODULE_SHORT].manualDamage;
+            flags.manualDamage = (manualDamageMode === 2 || (manualDamageMode === 1 && hasAttack));
+            flags.renderDamage = !flags.manualDamage;
         }
 
         if (hasHealing) {
-            flags[MODULE_SHORT].isHealing = true;
-            flags[MODULE_SHORT].renderDamage = true;
+            flags.isHealing = true;
+            flags.renderDamage = true;
         }
 
         if (hasFormula) {
-            flags[MODULE_SHORT].renderFormula = true;
+            flags.renderFormula = true;
             const fName = activity.roll?.name || activity[ROLL_TYPE.FORMULA]?.name;
             if (fName && fName !== "") {
-                flags[MODULE_SHORT].formulaName = fName;
+                flags.formulaName = fName;
             }
         }
     }
 
     /**
      * Execute all pending roll actions for a usage message (attack, damage, formula)
-     * and persist the resulting rolls back to the message flags.
+    * and persist the resulting rolls back to the message flags.
      */
     static async runActivityActions(message) {
-        let currentRolls = Array.from(message.flags[MODULE_SHORT]?.rolls || []);
+        const flags = message.flags[MODULE_SHORT] ?? (message.flags[MODULE_SHORT] = {});
+
+        // preCreate can run before the activity UUID resolves. Retry only for a message
+        // already claimed by RSR; unstamped historical usage cards cannot reach here.
+        if (!flags.renderAttack && !flags.renderDamage && !flags.renderFormula && !flags.manualDamage) {
+            const activity = ActivityUtility._getActivityFromMessage(message);
+            if (activity) ActivityUtility.setRenderFlags(activity, flags);
+        }
+
+        let currentRolls = Array.from(flags.rolls || []);
 
         if (message.flags[MODULE_SHORT].renderAttack) {
             const rawAttack = await ActivityUtility.getAttackFromMessage(message);
@@ -285,6 +290,11 @@ export class ActivityUtility {
                 ? { isCritical: message.flags[MODULE_SHORT].isCritical ?? false }
                 : undefined
         };
+
+        // Save activities such as Faerie Fire have no resolved damage parts. dnd5e's
+        // rollDamage path assumes at least one part, so leave those activities roll-free.
+        // Pass the same config to preserve ammunition-provided damage on attacks.
+        if (typeof activity.getDamageConfig === "function" && !activity.getDamageConfig(config).rolls?.length) return null;
 
         const dialogConfig  = { configure: false };
         const messageConfig = { create: false, data: { flags: {} }, flags: {} };

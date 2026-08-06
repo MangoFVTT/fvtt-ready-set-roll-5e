@@ -9,12 +9,12 @@ import { SETTING_NAMES, SettingsUtility } from "./settings.js";
 export const HOOKS_CORE = { INIT: "init", READY: "ready" }
 
 export const HOOKS_DND5E = {
-    PRE_ROLL_ABILITY_CHECK: "dnd5e.preRollAbilityCheckV2",
-    PRE_ROLL_SAVING_THROW: "dnd5e.preRollSavingThrowV2",
-    PRE_ROLL_SKILL: "dnd5e.preRollSkillV2",
-    PRE_ROLL_TOOL_CHECK: "dnd5e.preRollToolV2",
-    PRE_ROLL_ATTACK: "dnd5e.preRollAttackV2",
-    PRE_ROLL_DAMAGE: "dnd5e.preRollDamageV2",
+    PRE_ROLL_ABILITY_CHECK: "dnd5e.preRollAbilityCheck",
+    PRE_ROLL_SAVING_THROW: "dnd5e.preRollSavingThrow",
+    PRE_ROLL_SKILL: "dnd5e.preRollSkill",
+    PRE_ROLL_TOOL_CHECK: "dnd5e.preRollTool",
+    PRE_ROLL_ATTACK: "dnd5e.preRollAttack",
+    PRE_ROLL_DAMAGE: "dnd5e.preRollDamage",
     PRE_USE_ACTIVITY: "dnd5e.preUseActivity",
     // POST_USE_ACTIVITY removed: in dnd5e 5.3.0 we use usageConfig.subsequentActions = false
     // in PRE_USE_ACTIVITY instead of returning false from POST_USE_ACTIVITY to block auto-rolls.
@@ -50,91 +50,114 @@ export class HooksUtility {
     static registerRollHooks() {
         LogUtility.log("Registering roll hooks");
 
-        if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ABILITY_ENABLED)) {
-            Hooks.on(HOOKS_DND5E.PRE_ROLL_ABILITY_CHECK, (config, dialog, message) => {
+        Hooks.on(HOOKS_DND5E.PRE_ROLL_ABILITY_CHECK, (config, dialog, message) => {
+            // Skill and tool checks also emit the ability-check hook. Let their own
+            // settings control those paths instead of allowing the ability setting to
+            // claim them first.
+            if (config.hookNames?.some(name => name === "skill" || name === "tool")) return true;
+
+            if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ABILITY_ENABLED)) {
                 RollUtility.processRoll(config, dialog, message);
-                return true;
-            });
-            Hooks.on(HOOKS_DND5E.PRE_ROLL_SAVING_THROW, (config, dialog, message) => {
+            }
+            return true;
+        });
+
+        Hooks.on(HOOKS_DND5E.PRE_ROLL_SAVING_THROW, (config, dialog, message) => {
+            if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ABILITY_ENABLED)) {
                 RollUtility.processRoll(config, dialog, message);
-                return true;
-            });
-        }
+            }
+            return true;
+        });
 
-        if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_SKILL_ENABLED)) {
-            Hooks.on(HOOKS_DND5E.PRE_ROLL_SKILL, (config, dialog, message) => {
+        Hooks.on(HOOKS_DND5E.PRE_ROLL_SKILL, (config, dialog, message) => {
+            if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_SKILL_ENABLED)) {
                 RollUtility.processRoll(config, dialog, message);
-                return true;
-            });
-        }
+            }
+            return true;
+        });
 
-        if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_TOOL_ENABLED)) {
-            Hooks.on(HOOKS_DND5E.PRE_ROLL_TOOL_CHECK, (config, dialog, message) => {
+        Hooks.on(HOOKS_DND5E.PRE_ROLL_TOOL_CHECK, (config, dialog, message) => {
+            if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_TOOL_ENABLED)) {
                 RollUtility.processRoll(config, dialog, message);
-                return true;
-            });
-        }
+            }
+            return true;
+        });
 
-        if (SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ACTIVITY_ENABLED)) {
-            // dnd5e 5.3.0: Set subsequentActions = false to prevent the system from
-            // auto-triggering attack/damage rolls after item use. RSR handles those itself
-            // via preCreateChatMessage + ActivityUtility.runActivityActions(). This replaces
-            // the old setTimeout/postUseActivity hack that returned false to block auto-rolls,
-            // which broke entirely in 5.3.0 because postUseActivity now only gates the
-            // _triggerSubsequentActions call (line 16848 in dnd5e.mjs), not message creation.
-            Hooks.on(HOOKS_DND5E.PRE_USE_ACTIVITY, (activity, usageConfig, dialogConfig, messageConfig) => {
-                if (!SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED)) {
-                    dialogConfig.configure = false;
-                    usageConfig.subsequentActions = false;
-                }
-                return true;
-            });
+        Hooks.on(HOOKS_DND5E.PRE_USE_ACTIVITY, (activity, usageConfig, dialogConfig, messageConfig) => {
+            if (
+                SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ACTIVITY_ENABLED)
+                && !SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED)
+            ) {
+                RollUtility.processActivity(activity, usageConfig, dialogConfig, messageConfig);
+            }
+            return true;
+        });
 
-            Hooks.on(HOOKS_DND5E.PRE_ROLL_ATTACK, (config, dialog, message) => {
-                const flags = message?.flags || message?.data?.flags;
-                if (!flags || !flags[MODULE_SHORT]?.quickRoll) return true;
+        Hooks.on(HOOKS_DND5E.PRE_ROLL_ATTACK, (config, dialog, message) => {
+            if (
+                !SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ACTIVITY_ENABLED)
+                || SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED)
+            ) return true;
 
-                for (const roll of config.rolls) {
-                    roll.options.advantage ??= config.advantage;
-                    roll.options.disadvantage ??= config.disadvantage;
-                }
-                dialog.configure = false;
-                return true;
-            });
+            const flags = message?.flags || message?.data?.flags;
+            if (!flags || !flags[MODULE_SHORT]?.quickRoll) return true;
 
-            Hooks.on(HOOKS_DND5E.PRE_ROLL_DAMAGE, (config, dialog, message) => {
-                const flags = message?.flags || message?.data?.flags;
-                if (!flags || !flags[MODULE_SHORT]?.quickRoll) return true;
+            for (const roll of config.rolls) {
+                roll.options.advantage ??= config.advantage;
+                roll.options.disadvantage ??= config.disadvantage;
+            }
+            dialog.configure = false;
+            return true;
+        });
 
-                for (const roll of config.rolls) {
-                    roll.options ??= {};
-                    roll.options.isCritical ??= config.isCritical;
-                }
-                dialog.configure = false;
-                return true;
-            });
+        Hooks.on(HOOKS_DND5E.PRE_ROLL_DAMAGE, (config, dialog, message) => {
+            if (
+                !SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ACTIVITY_ENABLED)
+                || SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED)
+            ) return true;
 
-            // dnd5e 5.3.0: ActivityUsageUpdates always uses `updates.item` (an array of
-            // { _id, ...dotNotationProperties } objects). The `updates.items` key from older
-            // versions no longer exists and has been removed from this hook.
-            Hooks.on(HOOKS_DND5E.ACTIVITY_CONSUMPTION, (activity, usageConfig, messageConfig, updates) => {
-                const hasAttack = activity.type === "attack" || !!activity.attack || activity.hasOwnProperty(ROLL_TYPE.ATTACK);
-                const items = updates.item;
+            const flags = message?.flags || message?.data?.flags;
+            if (!flags || !flags[MODULE_SHORT]?.quickRoll) return true;
 
-                if (hasAttack && items && items.length > 0) {
-                    const ammo = items.find(i => i["system.quantity"] !== undefined || i["system.uses.spent"] !== undefined);
-                    if (!ammo) return;
+            for (const roll of config.rolls) {
+                roll.options ??= {};
+                roll.options.isCritical ??= config.isCritical;
+            }
+            dialog.configure = false;
+            return true;
+        });
 
-                    messageConfig.flags ??= {};
-                    messageConfig.flags[MODULE_SHORT] ??= {};
-                    messageConfig.flags[MODULE_SHORT].ammunition = ammo._id;
+        // dnd5e 5.3 stores usage-message data under messageConfig.data and exposes item
+        // consumption updates as updates.item.
+        Hooks.on(HOOKS_DND5E.ACTIVITY_CONSUMPTION, (activity, usageConfig, messageConfig, updates) => {
+            if (
+                !SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_ACTIVITY_ENABLED)
+                || SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED)
+            ) return;
 
-                    // Temporarily restore the quantity so the attack roll can access live ammo
-                    // data. The system will apply its own decrement after consumption.
-                    if (ammo["system.quantity"] !== undefined) ammo["system.quantity"]++;
-                }
-            });
-        }
+            // A later chat-card "Consume Resource" action reaches this hook with no RSR
+            // creation flags and must remain ordinary material consumption.
+            const moduleFlags = messageConfig.data?.flags?.[MODULE_SHORT];
+            if (!moduleFlags) return;
+
+            const hasAttack = activity.type === "attack" || !!activity.attack || activity.hasOwnProperty(ROLL_TYPE.ATTACK);
+            const items = updates.item;
+            if (!hasAttack || !items?.length) return;
+
+            const ammo = items.find(item => item["system.quantity"] !== undefined || item["system.uses.spent"] !== undefined);
+            if (!ammo) return;
+
+            moduleFlags.ammunition = ammo._id;
+
+            // Only weapon ammunition is also decremented by rollAttack. Material/resource
+            // targets must retain the full decrement prepared by the consumption phase.
+            if (ammo["system.quantity"] !== undefined) {
+                const isWeaponAmmo = activity.item?.system?.ammunitionOptions?.some(
+                    option => option.value === ammo._id
+                );
+                if (isWeaponAmmo) ammo["system.quantity"]++;
+            }
+        });
     }
 
     static registerChatHooks() {
@@ -157,38 +180,16 @@ export class HooksUtility {
                 const quickVanilla = SettingsUtility.getSettingValue(SETTING_NAMES.QUICK_VANILLA_ENABLED);
                 if (quickVanilla) return;
 
-                const flags = message.flags[MODULE_SHORT] || {};
-                flags.quickRoll = true;
-                flags.processed = false;
+                const flags = { ...(message.flags?.[MODULE_SHORT] || {}) };
+                flags.quickRoll ??= true;
+                flags.processed ??= false;
 
                 const activity = ActivityUtility._getActivityFromMessage(message);
 
                 if (activity) {
-                    const hasAttack = activity.type === "attack" || !!activity.attack || activity.hasOwnProperty("attack");
-                    const hasDamage = activity.type === "damage" || !!activity.damage || activity.type === "attack" || activity.type === "save" || activity.hasOwnProperty("damage");
-                    const hasHealing = activity.type === "heal" || !!activity.healing || activity.hasOwnProperty("healing");
-                    const hasFormula = activity.type === "utility" || !!activity.roll || activity.hasOwnProperty("formula");
-
-                    if (hasAttack) flags.renderAttack = true;
-
-                    const manualDamageMode = SettingsUtility.getSettingValue(SETTING_NAMES.MANUAL_DAMAGE_MODE);
-                    if (hasDamage) {
-                        flags.manualDamage = (manualDamageMode === 2 || (manualDamageMode === 1 && hasAttack));
-                        flags.renderDamage = !flags.manualDamage;
-                    }
-
-                    if (hasHealing) {
-                        flags.isHealing = true;
-                        flags.renderDamage = true;
-                    }
-
-                    if (hasFormula) {
-                        flags.renderFormula = true;
-                        const fName = activity.roll?.name || activity.formula?.name;
-                        if (fName && fName !== "") flags.formulaName = fName;
-                    }
-                } else {
-                    LogUtility.logError("RSR: Could not resolve activity during preCreate.");
+                    ActivityUtility.setRenderFlags(activity, flags);
+                } else if (flags.quickRoll) {
+                    LogUtility.logWarning("Could not resolve activity during preCreate; will retry at render.");
                 }
 
                 message.updateSource({ [`flags.${MODULE_SHORT}`]: flags });
